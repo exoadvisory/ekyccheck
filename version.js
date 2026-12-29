@@ -1,0 +1,1 @@
+window.LATEST='7';

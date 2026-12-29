@@ -3,10 +3,13 @@ const el=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){if(
 const tick=()=>new Promise(r=>setTimeout(r,40));let py=null,B=null,urls=[],items=[],cur=null;
 const url=(b,type)=>{const u=URL.createObjectURL(new Blob([b],{type}));urls.push(u);return u};
 const api=(fn,a={})=>{const f=py.globals.get('api');let j;try{j=JSON.parse(f(fn,JSON.stringify(a)))}finally{f.destroy()}if(j&&j.error)throw Error(j.error);return j};
+// newest page every time: a browser may keep an older copy for some minutes
+const VER='7',newest=()=>new Promise(r=>{const e=document.createElement('script');e.src='version.js?t='+Date.now();e.onload=()=>r(window.LATEST||VER);e.onerror=()=>r(VER);document.head.append(e)});
+const stale=async()=>{const n=await newest(),p=new URLSearchParams(location.search);if(n===VER||p.get('v')===n)return false;p.set('v',n);location.replace('./?'+p);return true};
 const oops=e=>{m.prepend(el('p',{className:'err'},'Something went wrong: '+e.message));scrollTo(0,0)};
 // from here the browser refuses every connection from this page
 function lock(){const c=el('meta',{});c.httpEquiv='Content-Security-Policy';c.content="default-src 'none'; connect-src 'none'; img-src blob: data:; style-src 'self' 'unsafe-inline'; script-src 'wasm-unsafe-eval'; frame-src 'none'; form-action 'none'";document.head.append(c)}
-async function start(){try{B=JSON.parse(sessionStorage.getItem('ekyc')||'null')}catch(e){}
+async function start(){if(await stale())return;try{B=JSON.parse(sessionStorage.getItem('ekyc')||'null')}catch(e){}
  if(!B||Date.now()-B.at>12*36e5||!B.files['engine.py'].includes('def payyears')){sessionStorage.removeItem('ekyc');location.replace('./');return}
  try{py=await loadPyodide();await py.loadPackage('pymupdf',{messageCallback(){}});for(const n in B.files)py.FS.writeFile(n,B.files[n]);py.runPython("import sys;sys.path.insert(0,'.');from web import api");lock();await tick();home()}
  catch(e){$('#s').textContent='The checker could not start: '+e.message+'. Check the internet connection and reload.'}}
@@ -21,7 +24,7 @@ function home(){urls.forEach(URL.revokeObjectURL);urls=[];$('#bar').hidden=true;
   const b=el('button',{className:'main'},'Check');b.onclick=()=>run(c,ds.map(x=>x.firstChild).filter(i=>i.checked).map(i=>i.dataset.f),b);
   m.append(el('div',{className:'card case'},el('div',{},el('b',{className:'pii'},c.file),el('p',{className:'mute'},[c.product,c.pages+' pages'].filter(Boolean).join(' · ')),...(ds.length?ds:[el('p',{className:'mute'},'No insurer document found for this client')])),b))}
  const o=g.others;if(o.length)m.append(el('details',{open:!g.cases.length},el('summary',{},'Not matched to an eKYC ('+o.length+')'),el('ul',{},...o.map(x=>el('li',{className:'pii'},x.file+(x.locked?' (needs a password)':x.bad?' (could not be opened)':''))))));
- if(any)m.append(el('p',{},el('button',{onclick:()=>location.reload()},'Clear all files')));
+ if(any)m.append(el('p',{},el('button',{onclick:()=>location.reload()},'Clear all files')));m.append(el('p',{className:'mute small'},'Version '+VER));
  m.append(el('p',{className:'foot'},'SUP list read '+B.supAt+'. Signed in as '+B.email+'. Uses Pyodide (MPL 2.0) and PyMuPDF (AGPL 3.0); users of this page can ask EXO for its source code.'))}
 async function run(c,docs,b){b.disabled=true;b.textContent='Checking…';try{await tick();const r=api('check',{file:c.file,docs});cur={c,docs,r};show()}catch(e){b.disabled=false;b.textContent='Check';oops(e)}}
 const pic=(f,p,c)=>{api('crop',{file:f,page:p,clip:c});return url(py.FS.readFile('/crop.png'),'image/png')};
@@ -54,11 +57,13 @@ function card(x){const it={x,pick:x.st==='throwback'||x.own?'tb':'',ta:null,view
  const ta=it.ta=el('textarea',{value:x.comment||'',rows:2,placeholder:'What the FC should follow up on'});ta.setAttribute('aria-label','Comment');ta.oninput=()=>tot();
  const ex=it.ex=el('input',{type:'checkbox',checked:!!x.exact}),ml=it.mail=el('input',{type:'checkbox',checked:!!x.mail});
  const bT=el('button',{className:'tb'},'Throw back'),bF=el('button',{className:'fine'},'Fine'),body=el('div',{className:'body'}),cm=el('div',{className:'more'});
- const docs=x.docs||[],two=docs.length>0,vw=it.view=viewer({file:ek,page:x.page,rect:x.rect,see:x.see,quiet:!!x.quiet,tight:!!x.tight,narrow:two&&!x.see,pad:x.see?10:two?60:44,edit:true,label:two?'eKYC':'',on:ch=>{if(ch&&!x.own&&it.pick!=='tb')set('tb');else tot()}});
+ const docs=x.docs||[],two=docs.length>0,vw=it.view=viewer({file:ek,page:x.page,rect:x.rect,see:x.see,quiet:!!x.quiet,tight:!!x.tight,narrow:two&&!x.see,pad:x.see?10:two?60:44,edit:true,label:two?'eKYC':'',on:ch=>{if(ch&&!x.rect){ml.checked=false;mlab.hidden=true}if(ch&&!x.own&&it.pick!=='tb')set('tb');else tot()}});
  const L=el('div',{},vw.el),R=el('div',{},...docs.map(d=>viewer({file:d.file,page:d.page,rect:d.rect,narrow:!d.label,pad:60,quiet:!!d.label,label:d.label||d.file+', page '+d.page}).el));
  const blank=!x.rect&&!x.own;if(two)body.append(el('div',{className:'two'},L,R));else body.append(L);
  if(!two&&x.where==='form'&&cur.docs.length){const b=el('button',{},'Open the insurer document');b.onclick=()=>b.replaceWith(viewer({file:cur.docs[0],page:1,label:cur.docs[0]}).el);body.append(el('p',{},b))}
- cm.append(el('label',{className:'mute'},'Comment',ta),el('label',{className:'mute exact'},ex,' This is the exact wording the FC should use (typed without an outline)'),el('label',{className:'mute exact'},ml,' Not an eKYC point: put it in the email only, no marking on the eKYC'));
+ // the email-only choice is offered only while the point has no place on the eKYC
+ const mlab=el('label',{className:'mute exact',hidden:!!x.rect},ml,' Not an eKYC point: put it in the email only, no marking on the eKYC');
+ cm.append(el('label',{className:'mute'},'Comment',ta),el('label',{className:'mute exact'},ex,' This is the exact wording the FC should use'),mlab);if(x.mail&&x.rect)cm.append(el('p',{className:'mute'},'This is about an upload, so it goes in the email and is not marked on the eKYC.'));
  const d=el('div',{className:'card it '+x.st},x.page?el('p',{className:'loc'},'eKYC page '+x.page+(x.loc?' › '+x.loc:'')):null,el('div',{className:'top'},el('div',{className:'q'},el('b',{},x.title),x.hint?el('p',{className:'mute'},x.hint):null,x.fact?el('p',{className:'fact'},x.fact):null),x.own?el('button',{onclick:()=>{items=items.filter(i=>i!==it);d.remove();tot()}},'Remove'):el('div',{className:'pick2',role:'group'},bT,bF)),x.ctx?el('div',{className:'quote pii'},x.ctx):null,body,cm);
  const set=v=>{it.pick=v;bT.setAttribute('aria-pressed',v==='tb');bF.setAttribute('aria-pressed',v==='ok');d.classList.toggle('isok',v==='ok');cm.hidden=v!=='tb';if(x.quiet&&!vw.v.moved)vw.quiet(v!=='tb');body.hidden=v==='ok'||(blank&&v!=='tb');tot()};ml.onchange=()=>tot();
  bT.onclick=()=>set(it.pick==='tb'?'':'tb');bF.onclick=()=>set(it.pick==='ok'?'':'ok');items.push(it);set(it.pick);return d}
