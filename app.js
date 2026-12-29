@@ -4,7 +4,7 @@ const tick=()=>new Promise(r=>setTimeout(r,40));let py=null,B=null,urls=[],items
 const url=(b,type)=>{const u=URL.createObjectURL(new Blob([b],{type}));urls.push(u);return u};
 const api=(fn,a={})=>{const f=py.globals.get('api');let j;try{j=JSON.parse(f(fn,JSON.stringify(a)))}finally{f.destroy()}if(j&&j.error)throw Error(j.error);return j};
 // newest page every time: a browser may keep an older copy for some minutes
-const VER='8',newest=()=>new Promise(r=>{const e=document.createElement('script');e.src='version.js?t='+Date.now();e.onload=()=>r(window.LATEST||VER);e.onerror=()=>r(VER);document.head.append(e)});
+const VER='9',newest=()=>new Promise(r=>{const e=document.createElement('script');e.src='version.js?t='+Date.now();e.onload=()=>r(window.LATEST||VER);e.onerror=()=>r(VER);document.head.append(e)});
 const stale=async()=>{const n=await newest(),p=new URLSearchParams(location.search);if(n===VER||p.get('v')===n)return false;p.set('v',n);p.set('new',1);location.replace('./?'+p);return true};
 const oops=e=>{m.prepend(el('p',{className:'err'},'Something went wrong: '+e.message));scrollTo(0,0)};
 // from here the browser refuses every connection from this page
@@ -88,7 +88,8 @@ function show(){items=[];mailTouched=false;const {c,r,docs}=cur,s=r.summary,by=t
  m.append(el('div',{className:'card steps'},el('ol',{},el('li',{},el('b',{},T.length+' to throw back.'),' Found by the checker. Press Fine if you disagree.'),el('li',{},el('b',{},Q.length+' for you to decide.')),el('li',{},el('b',{},r.todo.length+' the checker could not settle.'),' The matching parts are side by side where they were found.'),el('li',{},el('b',{},'Mark eKYC'),' to save the marked copy, then copy the email.'))));
  m.append(h('Payor, budget and payment method'),el('div',{className:'card'},el('table',{},el('tr',{},...['Product','Payor','Premium','Payment method','Policy / premium term'].map(h=>el('th',{},h))),...s.pay.map(p=>el('tr',{},...[p.product,p.payor,p.premium,p.mode,p.term].map(v=>el('td',{},v||'-'))))),el('p',{},'Budget: '+(s.budget.join(', ')||'none shown'))));
  m.append(h('1. Throw back',T.length));T.length?T.forEach(x=>m.append(card(x))):m.append(el('p',{className:'mute'},'Nothing found.'));
- m.append(h('2. You decide',Q.length));Q.length?Q.forEach(x=>m.append(card(x))):m.append(el('p',{className:'mute'},'Nothing to decide.'));
+ m.append(h('2. You decide',Q.length));if(!Q.length)m.append(el('p',{className:'mute'},'Nothing to decide.'));
+ for(const [t,k,n] of [['Something to confirm','review','The checker noticed this, or needs you to confirm it.'],["Read the FC's reason",'read','The checker found the wording. You judge if it is good enough.']]){const a=by(k);if(a.length)m.append(el('h3',{},t+' ('+a.length+')'),el('p',{className:'mute small'},n),...a.map(card))}
  m.append(h('3. Please check',r.todo.length));if(!docs.length)m.append(el('p',{className:'warn'},'No insurer document was added, so the form could not be compared. Go back and add it to see both side by side.'));
  if(!docs.length&&r.nodoc.length)m.append(el('details',{className:'card'},el('summary',{},'Not compared without the insurer document ('+r.nodoc.length+')'),el('ul',{},...r.nodoc.map(t=>el('li',{},t)))));
  if(r.gaps.length)m.append(el('details',{className:'card'},el('summary',{},'Could not be checked on this case ('+r.gaps.length+')'),el('ul',{},...r.gaps.map(t=>el('li',{},t)))));
