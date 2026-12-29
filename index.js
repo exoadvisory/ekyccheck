@@ -1,0 +1,6 @@
+const EXEC='https://script.google.com/macros/s/AKfycbxpybi8pIxK49zD_u6lRbnvOsfkPDmpuXY2lwQWMEILz4F5rsXCXxrKTRWP_QT_26KOrA/exec',CLIENT='59034813519-lkjpdu54vmkhvrjqccc540v11cm0fghk.apps.googleusercontent.com',s=document.getElementById('s'),q=location.search;
+const say=t=>s.textContent=t;
+async function signedIn(r){say('Signing in…');try{const x=await fetch(EXEC,{method:'POST',body:JSON.stringify({action:'start',idToken:r.credential})}),j=await x.json();
+ if(j.error==='not_allowed')return say(j.email+' does not have access. Sign in with your EXO Google account, or ask the EXO team.');if(j.error)return say('Sign-in did not work. Please try again.');
+ sessionStorage.setItem('ekyc',JSON.stringify({at:Date.now(),email:j.email,files:j.files,supAt:j.supAt,warn:j.warn||''}));location.replace('app.html'+q)}catch(e){say('Could not connect. Check the internet connection and try again.')}}
+(function wait(n){if(window.google&&google.accounts){google.accounts.id.initialize({client_id:CLIENT,callback:signedIn});google.accounts.id.renderButton(document.getElementById('g'),{theme:'filled_blue',size:'large',text:'signin_with'})}else if(n<60)setTimeout(()=>wait(n+1),250);else say('Google sign-in did not load. Please reload the page.')})(0);
