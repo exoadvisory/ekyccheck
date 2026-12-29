@@ -4,13 +4,13 @@ const tick=()=>new Promise(r=>setTimeout(r,40));let py=null,B=null,urls=[],items
 const url=(b,type)=>{const u=URL.createObjectURL(new Blob([b],{type}));urls.push(u);return u};
 const api=(fn,a={})=>{const f=py.globals.get('api');let j;try{j=JSON.parse(f(fn,JSON.stringify(a)))}finally{f.destroy()}if(j&&j.error)throw Error(j.error);return j};
 // newest page every time: a browser may keep an older copy for some minutes
-const VER='7',newest=()=>new Promise(r=>{const e=document.createElement('script');e.src='version.js?t='+Date.now();e.onload=()=>r(window.LATEST||VER);e.onerror=()=>r(VER);document.head.append(e)});
-const stale=async()=>{const n=await newest(),p=new URLSearchParams(location.search);if(n===VER||p.get('v')===n)return false;p.set('v',n);location.replace('./?'+p);return true};
+const VER='8',newest=()=>new Promise(r=>{const e=document.createElement('script');e.src='version.js?t='+Date.now();e.onload=()=>r(window.LATEST||VER);e.onerror=()=>r(VER);document.head.append(e)});
+const stale=async()=>{const n=await newest(),p=new URLSearchParams(location.search);if(n===VER||p.get('v')===n)return false;p.set('v',n);p.set('new',1);location.replace('./?'+p);return true};
 const oops=e=>{m.prepend(el('p',{className:'err'},'Something went wrong: '+e.message));scrollTo(0,0)};
 // from here the browser refuses every connection from this page
 function lock(){const c=el('meta',{});c.httpEquiv='Content-Security-Policy';c.content="default-src 'none'; connect-src 'none'; img-src blob: data:; style-src 'self' 'unsafe-inline'; script-src 'wasm-unsafe-eval'; frame-src 'none'; form-action 'none'";document.head.append(c)}
 async function start(){if(await stale())return;try{B=JSON.parse(sessionStorage.getItem('ekyc')||'null')}catch(e){}
- if(!B||Date.now()-B.at>12*36e5||!B.files['engine.py'].includes('def payyears')){sessionStorage.removeItem('ekyc');location.replace('./');return}
+ if(!B||Date.now()-B.at>12*36e5||B.ver!==VER){sessionStorage.removeItem('ekyc');location.replace('./?v='+VER+(B?'&new=1':''));return}
  try{py=await loadPyodide();await py.loadPackage('pymupdf',{messageCallback(){}});for(const n in B.files)py.FS.writeFile(n,B.files[n]);py.runPython("import sys;sys.path.insert(0,'.');from web import api");lock();await tick();home()}
  catch(e){$('#s').textContent='The checker could not start: '+e.message+'. Check the internet connection and reload.'}}
 async function take(list){const f=[...list].filter(x=>/\.pdf$/i.test(x.name));if(!f.length)return;const s=$('#fs');for(const x of f){s.textContent='Reading '+f.length+' file'+(f.length>1?'s':'')+'…';await tick();const n=x.name.replace(/[\/\0]/g,'_');py.FS.writeFile('/w/'+n,new Uint8Array(await x.arrayBuffer()));api('add',{n})}home()}
