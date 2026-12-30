@@ -4,7 +4,7 @@ const tick=()=>new Promise(r=>setTimeout(r,40));let py=null,B=null,urls=[],items
 const url=(b,type)=>{const u=URL.createObjectURL(new Blob([b],{type}));urls.push(u);return u};
 const api=(fn,a={})=>{const f=py.globals.get('api');let j;try{j=JSON.parse(f(fn,JSON.stringify(a)))}finally{f.destroy()}if(j&&j.error)throw Error(j.error);return j};
 // newest page every time: a browser may keep an older copy for some minutes
-const VER='11',newest=()=>new Promise(r=>{const e=document.createElement('script');e.src='version.js?t='+Date.now();e.onload=()=>r(window.LATEST||VER);e.onerror=()=>r(VER);document.head.append(e)});
+const VER='12',newest=()=>new Promise(r=>{const e=document.createElement('script');e.src='version.js?t='+Date.now();e.onload=()=>r(window.LATEST||VER);e.onerror=()=>r(VER);document.head.append(e)});
 const stale=async()=>{const n=await newest(),p=new URLSearchParams(location.search);if(n===VER||p.get('v')===n)return false;p.set('v',n);p.set('new',1);location.replace('./?'+p);return true};
 const oops=e=>{m.prepend(el('p',{className:'err'},'Something went wrong: '+e.message));scrollTo(0,0)};
 // from here the browser refuses every connection from this page
@@ -14,16 +14,18 @@ async function start(){if(await stale())return;try{B=JSON.parse(sessionStorage.g
  try{py=await loadPyodide();await py.loadPackage('pymupdf',{messageCallback(){}});for(const n in B.files)py.FS.writeFile(n,B.files[n]);py.runPython("import sys;sys.path.insert(0,'.');from web import api");lock();await tick();home()}
  catch(e){$('#s').textContent='The checker could not start: '+e.message+'. Check the internet connection and reload.'}}
 async function take(list){const f=[...list].filter(x=>/\.pdf$/i.test(x.name));if(!f.length)return;const s=$('#fs');for(const x of f){s.textContent='Reading '+f.length+' file'+(f.length>1?'s':'')+'…';await tick();const n=x.name.replace(/[\/\0]/g,'_');py.FS.writeFile('/w/'+n,new Uint8Array(await x.arrayBuffer()));api('add',{n})}home()}
+const given={};
+function pickCase(f,cs){const s=el('select',{},el('option',{value:''},'Add to a case…'),...cs.map(c=>el('option',{value:c.file},c.file+(c.product?' · '+c.product:''))));s.setAttribute('aria-label','Add '+f+' to a case');s.className='pii';s.onchange=()=>{given[f]=s.value;home()};return s}
 function home(){urls.forEach(URL.revokeObjectURL);urls=[];for(const f in pdfs){URL.revokeObjectURL(pdfs[f]);delete pdfs[f]}$('#bar').hidden=true;const g=api('groups'),any=g.cases.length+g.others.length;
  const inp=el('input',{type:'file',id:'f',accept:'application/pdf,.pdf',multiple:true});inp.onchange=()=>take(inp.files).catch(oops);
  const drop=el('div',{className:'drop'},inp,el('label',{className:'pick',htmlFor:'f'},any?'Add more PDFs':'Choose PDFs'),el('p',{className:'mute',id:'fs',role:'status'},'Or drop them here: the eKYC and its insurer documents. Several cases at once is fine.'));
  drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');take(e.dataTransfer.files).catch(oops)};
  m.replaceChildren(el('h1',{},'eKYC checker'),el('p',{className:'lock'},'Offline: this page can no longer send anything out. Your PDFs stay on this computer.'));
  if(B.warn)m.append(el('p',{className:'warn'},B.warn));m.append(drop);
- for(const c of g.cases){const ds=c.docs.map(d=>{const i=el('input',{type:'checkbox',checked:true});i.dataset.f=d;return el('label',{style:'display:block'},i,' ',el('span',{className:'pii'},d))});
+ for(const c of g.cases){const ds=[...c.docs,...g.others.map(x=>x.file).filter(f=>given[f]===c.file)].map(d=>{const i=el('input',{type:'checkbox',checked:true});i.dataset.f=d;return el('label',{style:'display:block'},i,' ',el('span',{className:'pii'},d))});
   const b=el('button',{className:'main'},'Check');b.onclick=()=>run(c,ds.map(x=>x.firstChild).filter(i=>i.checked).map(i=>i.dataset.f),b);
   m.append(el('div',{className:'card case'},el('div',{},el('b',{className:'pii'},c.file),el('p',{className:'mute'},[c.product,c.pages+' pages'].filter(Boolean).join(' · ')),...(ds.length?ds:[el('p',{className:'mute'},'No insurer document found for this client')])),b))}
- const o=g.others;if(o.length)m.append(el('details',{open:!g.cases.length},el('summary',{},'Not matched to an eKYC ('+o.length+')'),el('ul',{},...o.map(x=>el('li',{className:'pii'},x.file+(x.locked?' (needs a password)':x.bad?' (could not be opened)':''))))));
+ const o=g.others.filter(x=>!g.cases.some(c=>c.file===given[x.file]));if(o.length)m.append(el('details',{open:true},el('summary',{},'Not matched to an eKYC ('+o.length+')'),el('ul',{},...o.map(x=>el('li',{className:'pii'},x.file+(x.locked?' (needs a password)':x.bad?' (could not be opened)':''),...(x.locked||x.bad||!g.cases.length?[]:[' ',pickCase(x.file,g.cases)]))))));
  if(any)m.append(el('p',{},el('button',{onclick:()=>location.reload()},'Clear all files')));m.append(el('p',{className:'mute small'},'Version '+VER));
  m.append(el('p',{className:'foot'},'SUP list read '+B.supAt+'. Signed in as '+B.email+'. Uses Pyodide (MPL 2.0) and PyMuPDF (AGPL 3.0); users of this page can ask EXO for its source code.'))}
 async function run(c,docs,b){b.disabled=true;b.textContent='Checking…';try{await tick();const r=api('check',{file:c.file,docs});cur={c,docs,r};show()}catch(e){b.disabled=false;b.textContent='Check';oops(e)}}
@@ -46,6 +48,7 @@ function viewer(o){const f=o.file,S=cur.r.sizes[f],v={page:o.page||1,rect:o.rect
    if(v.wait)L.push(el('span',{},'Page'),s,n);else L.push(el('button',{onclick:()=>go(v.page-1),disabled:v.page===1,ariaLabel:'Previous page'},'‹'),el('span',{},'Page'),s,n,el('button',{onclick:()=>go(v.page+1),disabled:v.page===S.length,ariaLabel:'Next page'},'›'));if(v.rect)L.push(el('button',{onclick:()=>{v.full=false;v.page=v.rp;if(v.moved)o.see=null;draw()}},'Back to the segment'))}
   else L.push(el('button',{onclick:()=>{v.full=true;draw()}},'Show whole page'));
   if(o.edit&&v.moved&&o.rect)L.push(el('button',{onclick:()=>{v.rect=[...o.rect];v.rp=v.page=o.page;v.moved=false;draw();o.on&&o.on(false)}},'Undo my changes'));
+  if(o.edit&&o.quiet&&v.rect)L.push(el('span',{className:'mute small'},'No red box until you throw it back. You can also drag on the picture to draw one.'));
   if(o.edit&&!o.quiet)L.push(el('span',{className:'mute small'},v.rect?'Drag the red box to move it, its edges to resize, or drag anywhere else to redraw.':v.wait?'Type the page number and press Enter.':'Drag on the page to draw the red box.'));bar.replaceChildren(...(o.label?[el('b',{className:o.edit?'':'pii'},o.label)]:[]),...L)};
  const fix=r=>{const[W,H]=S[v.page-1];let[a,b,x,y]=[Math.min(r[0],r[2]),Math.min(r[1],r[3]),Math.max(r[0],r[2]),Math.max(r[1],r[3])];return[Math.max(0,a),Math.max(0,b),Math.min(W,x),Math.min(H,y)]};
  const changed=()=>{v.moved=true;o.quiet=false;place();tools();o.on&&o.on(true)};
