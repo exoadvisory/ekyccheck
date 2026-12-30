@@ -4,7 +4,7 @@ const tick=()=>new Promise(r=>setTimeout(r,40));let py=null,B=null,urls=[],items
 const url=(b,type)=>{const u=URL.createObjectURL(new Blob([b],{type}));urls.push(u);return u};
 const api=(fn,a={})=>{const f=py.globals.get('api');let j;try{j=JSON.parse(f(fn,JSON.stringify(a)))}finally{f.destroy()}if(j&&j.error)throw Error(j.error);return j};
 // newest page every time: a browser may keep an older copy for some minutes
-const VER='17',newest=()=>new Promise(r=>{const e=document.createElement('script');e.src='version.js?t='+Date.now();e.onload=()=>r(window.LATEST||VER);e.onerror=()=>r(VER);document.head.append(e)});
+const VER='18',newest=()=>new Promise(r=>{const e=document.createElement('script');e.src='version.js?t='+Date.now();e.onload=()=>r(window.LATEST||VER);e.onerror=()=>r(VER);document.head.append(e)});
 const stale=async()=>{const n=await newest(),p=new URLSearchParams(location.search);if(n===VER||p.get('v')===n)return false;p.set('v',n);p.set('new',1);location.replace('./?'+p);return true};
 const oops=e=>{m.prepend(el('p',{className:'err'},'Something went wrong: '+e.message));scrollTo(0,0)};
 // from here the browser refuses every connection from this page

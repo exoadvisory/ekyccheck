@@ -1,1 +1,1 @@
-window.LATEST='17';
+window.LATEST='18';
