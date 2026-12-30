@@ -1,6 +1,6 @@
 const EXEC='https://script.google.com/macros/s/AKfycbxpybi8pIxK49zD_u6lRbnvOsfkPDmpuXY2lwQWMEILz4F5rsXCXxrKTRWP_QT_26KOrA/exec',CLIENT='59034813519-lkjpdu54vmkhvrjqccc540v11cm0fghk.apps.googleusercontent.com',s=document.getElementById('s'),q=location.search;
 // newest page every time: a browser may keep an older copy for some minutes
-const VER='12',newest=()=>new Promise(r=>{const e=document.createElement('script');e.src='version.js?t='+Date.now();e.onload=()=>r(window.LATEST||VER);e.onerror=()=>r(VER);document.head.append(e)});
+const VER='13',newest=()=>new Promise(r=>{const e=document.createElement('script');e.src='version.js?t='+Date.now();e.onload=()=>r(window.LATEST||VER);e.onerror=()=>r(VER);document.head.append(e)});
 const stale=async()=>{const n=await newest(),p=new URLSearchParams(location.search);if(n===VER||p.get('v')===n)return false;p.set('v',n);p.set('new',1);location.replace('./?'+p);return true};
 stale();
 const say=t=>s.textContent=t;if(/[?&]new=1/.test(q))say('The checker was updated. Please sign in again to use the latest version.');
