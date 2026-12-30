@@ -24,7 +24,7 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0}input[type=fil
 label.pick{display:inline-block;background:var(--blu);color:#fff;font-weight:600;border-radius:8px;padding:9px 18px;cursor:pointer}label.pick:hover{background:#1849a9}
 
 .q{flex:1}.q p{margin:2px 0 0}.small{font-size:13px;margin-top:10px}.pick2{display:flex;gap:8px;flex:none}.pick2 button{padding:6px 12px}
-.pick2 .tb[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}.pick2 .fine[aria-pressed=true]{background:var(--grn);border-color:var(--grn);color:#fff}
+.two.stack{grid-template-columns:1fr!important}.flip{margin-top:10px;padding:3px 10px;font-weight:500;font-size:14px}.pick2 .fut[aria-pressed=true]{background:#b54708;border-color:#b54708;color:#fff}.case .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0}.card .quote{white-space:pre-wrap}.pick2 .tb[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}.pick2 .fine[aria-pressed=true]{background:var(--grn);border-color:var(--grn);color:#fff}
 .it.isok{opacity:.65}.more label{display:block}.more[hidden]{display:none}.quote{margin-top:4px}.steps ol{margin:0;padding-left:22px}.steps li{margin:3px 0}
 .more label.exact,label.exact{display:block;font-size:14px;margin-top:6px}
 .todo label{display:flex;gap:10px;align-items:flex-start;margin:9px 0 0;cursor:pointer}.todo input{width:18px;height:18px;margin:3px 0 0;flex:none}.todo input:checked+span{color:var(--mute);text-decoration:line-through}
