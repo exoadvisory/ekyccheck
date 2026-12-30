@@ -4,7 +4,7 @@ const tick=()=>new Promise(r=>setTimeout(r,40));let py=null,B=null,urls=[],items
 const url=(b,type)=>{const u=URL.createObjectURL(new Blob([b],{type}));urls.push(u);return u};
 const api=(fn,a={})=>{const f=py.globals.get('api');let j;try{j=JSON.parse(f(fn,JSON.stringify(a)))}finally{f.destroy()}if(j&&j.error)throw Error(j.error);return j};
 // newest page every time: a browser may keep an older copy for some minutes
-const VER='9',newest=()=>new Promise(r=>{const e=document.createElement('script');e.src='version.js?t='+Date.now();e.onload=()=>r(window.LATEST||VER);e.onerror=()=>r(VER);document.head.append(e)});
+const VER='10',newest=()=>new Promise(r=>{const e=document.createElement('script');e.src='version.js?t='+Date.now();e.onload=()=>r(window.LATEST||VER);e.onerror=()=>r(VER);document.head.append(e)});
 const stale=async()=>{const n=await newest(),p=new URLSearchParams(location.search);if(n===VER||p.get('v')===n)return false;p.set('v',n);p.set('new',1);location.replace('./?'+p);return true};
 const oops=e=>{m.prepend(el('p',{className:'err'},'Something went wrong: '+e.message));scrollTo(0,0)};
 // from here the browser refuses every connection from this page
@@ -14,7 +14,7 @@ async function start(){if(await stale())return;try{B=JSON.parse(sessionStorage.g
  try{py=await loadPyodide();await py.loadPackage('pymupdf',{messageCallback(){}});for(const n in B.files)py.FS.writeFile(n,B.files[n]);py.runPython("import sys;sys.path.insert(0,'.');from web import api");lock();await tick();home()}
  catch(e){$('#s').textContent='The checker could not start: '+e.message+'. Check the internet connection and reload.'}}
 async function take(list){const f=[...list].filter(x=>/\.pdf$/i.test(x.name));if(!f.length)return;const s=$('#fs');for(const x of f){s.textContent='Reading '+f.length+' file'+(f.length>1?'s':'')+'…';await tick();const n=x.name.replace(/[\/\0]/g,'_');py.FS.writeFile('/w/'+n,new Uint8Array(await x.arrayBuffer()));api('add',{n})}home()}
-function home(){urls.forEach(URL.revokeObjectURL);urls=[];$('#bar').hidden=true;const g=api('groups'),any=g.cases.length+g.others.length;
+function home(){urls.forEach(URL.revokeObjectURL);urls=[];$('#bar').hidden=true;$('#docs')&&$('#docs').remove();const g=api('groups'),any=g.cases.length+g.others.length;
  const inp=el('input',{type:'file',id:'f',accept:'application/pdf,.pdf',multiple:true});inp.onchange=()=>take(inp.files).catch(oops);
  const drop=el('div',{className:'drop'},inp,el('label',{className:'pick',htmlFor:'f'},any?'Add more PDFs':'Choose PDFs'),el('p',{className:'mute',id:'fs',role:'status'},'Or drop them here: the eKYC and its insurer documents. Several cases at once is fine.'));
  drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');take(e.dataTransfer.files).catch(oops)};
@@ -79,11 +79,17 @@ function email(){const s=cur.r.summary,tb=items.filter(i=>i.pick==='tb'),left=it
  return left?'':hi+'Submission approved.'}
 const remark=()=>{const s=cur.r.summary;return !$('#rk').checked?'':s.remrect?{text:$('#rt').value,mode:document.querySelector('[name=rm]:checked').value,page:s.rempage,rect:s.remrect,room:s.remroom}:$('#rt').value};
 let mailTouched=false;
+// every document of the case, side by side, from anywhere on the page
+function docsPanel(){const old=$('#docs');if(old)return old.remove();const all=[cur.c.file,...cur.docs],on=new Set(cur.docs.length?[cur.docs[0]]:[cur.c.file]),made={};
+ const area=el('div',{className:'two'}),pick=el('div',{className:'row'}),x=el('button',{className:'main'},'Close'),p=el('div',{id:'docs',tabIndex:-1},el('div',{className:'dtop'},el('b',{},'Documents'),pick,x),area);p.setAttribute('role','dialog');p.setAttribute('aria-label','Documents');
+ const draw=()=>{pick.replaceChildren(...all.map((f,i)=>{const t=el('button',{className:'pii',onclick:()=>{if(on.has(f))on.delete(f);else{if(on.size>1)on.delete([...on][0]);on.add(f)}draw()}},i?'Insurer document'+(all.length>2?' '+i:''):'eKYC');t.title=f;t.setAttribute('aria-pressed',on.has(f));return t}));
+  area.classList.toggle('one',on.size<2);area.replaceChildren(...all.filter(f=>on.has(f)).map(f=>made[f]||(made[f]=viewer({file:f,page:1,label:f}).el)));if(!on.size)area.append(el('p',{className:'mute'},'Pick a document above. Two can be open side by side.'))};
+ const shut=()=>{p.remove();$('#vd')&&$('#vd').focus()};x.onclick=shut;p.onkeydown=e=>{if(e.key==='Escape')shut()};draw();document.body.append(p);p.focus()}
 function tot(){const s=cur.r.summary,n=chosen().length,q=items.filter(i=>!i.pick).length,nb=items.filter(i=>i.pick==='tb'&&!i.mail.checked&&!i.view.v.rect).length,em=items.filter(i=>i.pick==='tb'&&i.mail.checked).length;
  $('#sum').textContent=[q?q+' still need'+(q>1?'':'s')+' your decision.':'All decided.',nb?nb+' point'+(nb>1?'s need':' needs')+' a red box.':'',n?n+' point'+(n>1?'s':'')+' to mark.':'Nothing to mark.',em?em+' for the email only.':''].filter(Boolean).join(' ');$('#go').disabled=!(n||(s.resign&&$('#rk')&&$('#rk').checked))||nb>0;
  const e=$('#mail');if(e&&!mailTouched){e.value=email();e.placeholder='The email appears here once every point is decided.'}}
 async function copyMail(b){const e=$('#mail');let ok=false;try{await navigator.clipboard.writeText(e.value);ok=true}catch(_){e.focus();e.select();ok=document.execCommand('copy')}b.textContent=ok?'Copied':'Press Cmd or Ctrl + C';setTimeout(()=>b.textContent='Copy email',1800)}
-function show(){items=[];mailTouched=false;const {c,r,docs}=cur,s=r.summary,by=t=>r.items.filter(x=>x.st===t),T=by('throwback'),Q=[...by('review'),...by('read')];$('#bar').hidden=false;const h=(t,n)=>el('h2',{},t+(n?' ('+n+')':''));
+function show(){items=[];mailTouched=false;const {c,r,docs}=cur,s=r.summary,by=t=>r.items.filter(x=>x.st===t),T=by('throwback'),Q=[...by('review'),...by('read')];$('#docs')&&$('#docs').remove();if(!$('#vd'))$('#go').before(el('button',{id:'vd',onclick:docsPanel},'View documents'));$('#bar').hidden=false;const h=(t,n)=>el('h2',{},t+(n?' ('+n+')':''));
  m.replaceChildren(el('p',{},el('button',{onclick:home},'← All cases')),el('h1',{className:'pii'},c.file),el('p',{className:'mute'},s.type+' eKYC · '+(s.myinfo?'MyInfo':'not MyInfo')+(s.formdate?' · insurer form signed '+s.formdate:'')+' · '+(docs.length?docs.length+' insurer document'+(docs.length>1?'s':''):'no insurer document added')));
  m.append(el('div',{className:'card steps'},el('ol',{},el('li',{},el('b',{},T.length+' to throw back.'),' Found by the checker. Press Fine if you disagree.'),el('li',{},el('b',{},Q.length+' for you to decide.')),el('li',{},el('b',{},r.todo.length+' the checker could not settle.'),' The matching parts are side by side where they were found.'),el('li',{},el('b',{},'Mark eKYC'),' to save the marked copy, then copy the email.'))));
  m.append(h('Payor, budget and payment method'),el('div',{className:'card'},el('table',{},el('tr',{},...['Product','Payor','Premium','Payment method','Policy / premium term'].map(h=>el('th',{},h))),...s.pay.map(p=>el('tr',{},...[p.product,p.payor,p.premium,p.mode,p.term].map(v=>el('td',{},v||'-'))))),el('p',{},'Budget: '+(s.budget.join(', ')||'none shown'))));
