@@ -4,7 +4,7 @@ const tick=()=>new Promise(r=>setTimeout(r,40));let py=null,B=null,urls=[],items
 const url=(b,type)=>{const u=URL.createObjectURL(new Blob([b],{type}));urls.push(u);return u};
 const api=(fn,a={})=>{const f=py.globals.get('api');let j;try{j=JSON.parse(f(fn,JSON.stringify(a)))}finally{f.destroy()}if(j&&j.error)throw Error(j.error);return j};
 // newest page every time: a browser may keep an older copy for some minutes
-const VER='30',newest=()=>new Promise(r=>{const e=document.createElement('script');e.src='version.js?t='+Date.now();e.onload=()=>r(window.LATEST||VER);e.onerror=()=>r(VER);document.head.append(e)});
+const VER='31',newest=()=>new Promise(r=>{const e=document.createElement('script');e.src='version.js?t='+Date.now();e.onload=()=>r(window.LATEST||VER);e.onerror=()=>r(VER);document.head.append(e)});
 const stale=async()=>{const n=await newest(),p=new URLSearchParams(location.search);if(n===VER||p.get('v')===n)return false;p.set('v',n);p.set('new',1);location.replace('./?'+p);return true};
 const oops=e=>{m.prepend(el('p',{className:'err'},'Something went wrong: '+e.message));scrollTo(0,0)};
 // from here the browser refuses every connection from this page
@@ -13,21 +13,27 @@ async function start(){if(await stale())return;try{B=JSON.parse(sessionStorage.g
  if(!B||Date.now()-B.at>12*36e5||B.ver!==VER){sessionStorage.removeItem('ekyc');location.replace('./?v='+VER+(B?'&new=1':''));return}
  try{py=await loadPyodide();await py.loadPackage('pymupdf',{messageCallback(){}});for(const n in B.files)py.FS.writeFile(n,B.files[n]);py.runPython("import sys;sys.path.insert(0,'.');from web import api");lock();await tick();home()}
  catch(e){$('#s').textContent='The checker could not start: '+e.message+'. Check the internet connection and reload.'}}
-async function take(list){const f=[...list].filter(x=>/\.pdf$/i.test(x.name));if(!f.length)return;const s=$('#fs');for(const x of f){s.textContent='Reading '+f.length+' file'+(f.length>1?'s':'')+'…';await tick();const n=x.name.replace(/[\/\0]/g,'_');py.FS.writeFile('/w/'+n,new Uint8Array(await x.arrayBuffer()));api('add',{n})}home()}
+// submitted time = the stamp finexis puts inside the eKYC when it is submitted (to the second, Singapore time); otherwise the time the file was saved
+const when={};
+function stamp(n,saved){let d='';try{py.globals.set('_f','/w/'+n);d=py.runPython("import fitz as _z\n_m=_z.open(_f).metadata or {}\n(_m.get('creationDate') or '') if (_m.get('producer') or '').startswith('Qt') else ''")||''}catch(e){}
+ const x=/^D:(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(?:(Z)|([+-])(\d\d)'?(\d\d))?/.exec(d),t=x?Date.parse(`${x[1]}-${x[2]}-${x[3]}T${x[4]}:${x[5]}:${x[6]}${x[7]?'Z':x[8]?x[8]+x[9]+':'+x[10]:'+08:00'}`):NaN;return t?{t,sub:true}:{t:saved}}
+const whenText=f=>{const w=when[f];return w?(w.sub?'Submitted ':'Saved ')+new Date(w.t).toLocaleString('en-GB',{timeZone:'Asia/Singapore',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hour12:false})+(w.sub?'':' (no submitted time in this PDF)'):''};
+async function take(list){const f=[...list].filter(x=>/\.pdf$/i.test(x.name));if(!f.length)return;const s=$('#fs');for(const x of f){s.textContent='Reading '+f.length+' file'+(f.length>1?'s':'')+'…';await tick();const n=x.name.replace(/[\/\0]/g,'_');py.FS.writeFile('/w/'+n,new Uint8Array(await x.arrayBuffer()));api('add',{n});when[n]=stamp(n,x.lastModified)}home()}
 const given={},asForm={};
 // a scan with no text is treated as an ID until told otherwise
 function kindOf(f){const s=el('select',{},el('option',{value:''},'ID or supporting document'),el('option',{value:'1'},'Insurer/platform form'));s.value=asForm[f]?'1':'';s.setAttribute('aria-label','What '+f+' is');s.onchange=()=>{asForm[f]=!!s.value};return s}
 function pickCase(f,cs){const s=el('select',{},el('option',{value:''},'Add to a case…'),...cs.map(c=>el('option',{value:c.file},c.file+(c.product?' · '+c.product:'')+(c.myinfo?'':' · not MyInfo'))));s.setAttribute('aria-label','Add '+f+' to a case');s.className='pii';s.onchange=()=>{given[f]=s.value;home()};return s}
-function home(){rec();cur=null;urls.forEach(URL.revokeObjectURL);urls=[];for(const f in pdfs){URL.revokeObjectURL(pdfs[f]);delete pdfs[f]}$('#bar').hidden=true;const g=api('groups'),any=g.cases.length+g.others.length;
+function home(){rec();cur=null;urls.forEach(URL.revokeObjectURL);urls=[];for(const f in pdfs){URL.revokeObjectURL(pdfs[f]);delete pdfs[f]}$('#bar').hidden=true;const g=api('groups');g.cases.sort((a,b)=>(when[a.file]?.t||0)-(when[b.file]?.t||0)||(a.file<b.file?-1:1));const any=g.cases.length+g.others.length;
  const inp=el('input',{type:'file',id:'f',accept:'application/pdf,.pdf',multiple:true});inp.onchange=()=>take(inp.files).catch(oops);
  const drop=el('div',{className:'drop'},inp,el('label',{className:'pick',htmlFor:'f'},any?'Add more PDFs':'Choose PDFs'),el('p',{className:'mute',id:'fs',role:'status'},'Or drop them here: the eKYC, its insurer/platform forms, and the ID if it is not a MyInfo case. Several cases at once is fine.'));
  drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};drop.ondragleave=()=>drop.classList.remove('over');drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');take(e.dataTransfer.files).catch(oops)};
  m.replaceChildren(el('h1',{},'eKYC checker'),el('p',{className:'lock'},'Offline: this page can no longer send anything out. Your PDFs and client details stay on this computer.'));
  if(B.warn)m.append(el('p',{className:'warn'},B.warn));m.append(drop);
  const scan=f=>g.others.some(x=>x.file===f&&x.scan);
+ if(g.cases.length>1)m.append(el('p',{className:'mute'},'Earliest submitted first.'));
  for(const c of g.cases){const ds=[...c.docs,...g.others.map(x=>x.file).filter(f=>given[f]===c.file)].map(d=>{const i=el('input',{type:'checkbox',checked:true});i.dataset.f=d;const l=el('label',{},i,' ',el('span',{className:'pii'},d));l.box=i;return el('div',{className:'row'},l,...(scan(d)?[kindOf(d)]:[]))});
   const b=el('button',{className:'main'},'Check');b.onclick=()=>{const on=ds.map(x=>x.firstChild.box).filter(i=>i.checked).map(i=>i.dataset.f),id=f=>scan(f)&&!asForm[f];run(c,on.filter(f=>!id(f)),b,on.filter(id))};
-  m.append(el('div',{className:'card case'},el('div',{},el('b',{className:'pii'},c.file),el('p',{className:'mute'},[c.product,c.pages+' pages',c.myinfo?'':'not MyInfo, ID needed'].filter(Boolean).join(' · ')),...(ds.length?ds:[el('p',{className:'mute'},'No insurer/platform form found for this client')])),b))}
+  m.append(el('div',{className:'card case'},el('div',{},el('b',{className:'pii'},c.file),el('p',{className:'mute'},[whenText(c.file),c.product,c.pages+' pages',c.myinfo?'':'not MyInfo, ID needed'].filter(Boolean).join(' · ')),...(ds.length?ds:[el('p',{className:'mute'},'No insurer/platform form found for this client')])),b))}
  const o=g.others.filter(x=>!g.cases.some(c=>c.file===given[x.file]));if(o.length)m.append(el('details',{open:true},el('summary',{},'Not matched to an eKYC ('+o.length+')'),el('ul',{},...o.map(x=>el('li',{className:'pii'},x.file+(x.locked?' (needs a password)':x.bad?' (could not be opened)':x.scan?' (a scan, such as an ID)':''),...(x.locked||x.bad||!g.cases.length?[]:[' ',pickCase(x.file,g.cases)]))))));
  if(any)m.append(el('p',{},el('button',{onclick:()=>location.reload()},'Clear all files')));m.append(el('p',{className:'mute small'},'Version '+VER));
  {const L=Object.values(logs());m.append(el('details',{className:'mute small'},el('summary',{},'Decision record: '+(L.length?L.length+' case'+(L.length>1?'s':'')+' waiting to be saved at your next sign-in':'nothing waiting')),el('p',{},'To improve the checker, your choices are saved in a private EXO Google Sheet the next time you sign in. Only this is saved: date, your email, eKYC and product type, page number, rule number, what the checker said, what you chose, and whether you changed the comment. Never the PDF, file name, client or FC name, figures, sentences or comments.')))}
